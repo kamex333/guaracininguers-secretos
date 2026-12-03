@@ -187,7 +187,20 @@
 
     <section class="card green">
       <h2><span class="num">2</span>Participantes <span class="count" id="count">0</span></h2>
-      <p class="sub">Cadastre cada pessoa. Os gostos dela vão aparecer para quem tirá-la.</p>
+      <p class="sub">Os gostos de cada pessoa vão aparecer para quem tirá-la.</p>
+      <div class="group-link" style="margin:0 0 16px">
+        <div class="t">📝 Cada um preenche a própria ficha</div>
+        <p class="sub" style="margin-bottom:10px">Mande o link da ficha no grupo. Cada pessoa preenche, escolhe a palavra secreta dela e te manda a ficha pelo WhatsApp. Ninguém precisa te contar a palavra.</p>
+        <div class="row">
+          <button class="btn secondary small" type="button" id="copyInvite">Copiar link da ficha</button>
+          <a class="btn green small" id="waInvite" target="_blank" rel="noopener" href="#">Mandar no WhatsApp</a>
+        </div>
+        <label for="pasteBox" class="mt">Recebeu fichas? Cole aqui as mensagens (pode colar várias de uma vez)</label>
+        <textarea id="pasteBox" placeholder="Cole aqui a mensagem com a ficha…"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn green small" type="button" id="importBtn">Adicionar fichas</button></div>
+      </div>
+      <details class="per-person" id="manualBox" style="margin:0 0 6px">
+        <summary>Ou cadastre alguém manualmente</summary>
       <form id="personForm" class="grid" autocomplete="off">
         <div>
           <label for="pName">Nome</label>
@@ -212,13 +225,14 @@
         <div class="full">
           <label for="pSecret">🔒 Palavra secreta da pessoa</label>
           <input id="pSecret" required maxlength="40" placeholder="Ex.: panetone" autocapitalize="off" autocorrect="off" spellcheck="false">
-          <div class="hint">Peça para cada pessoa escolher uma palavra só dela. É com ela que a pessoa vai abrir o resultado no link do grupo. Maiúsculas e acentos não importam.</div>
+          <div class="hint" id="pSecretHint">A pessoa vai usar essa palavra para abrir o resultado no link do grupo. Maiúsculas e acentos não importam.</div>
         </div>
         <div class="full row">
           <button class="btn green" type="submit" id="saveBtn">Adicionar participante</button>
           <button class="btn secondary hidden" type="button" id="cancelEdit">Cancelar edição</button>
         </div>
       </form>
+      </details>
       <ul class="people" id="people"></ul>
       <div class="empty" id="emptyPeople">Ninguém cadastrado ainda. Adicione pelo menos 3 pessoas.</div>
       <div class="blocks-box">
@@ -285,6 +299,42 @@
         <div class="facts" id="facts"></div>
         <p class="secret-note">🤫 Shhh! Não conte para ninguém.</p>
       </div>
+    </section>
+  </main>
+
+  <main id="ficha" class="hidden">
+    <section class="card">
+      <h2>📝 Sua ficha</h2>
+      <p class="sub">Preencha seus gostos para quem te tirar acertar no presente: um livro ou um par de Havaianas.</p>
+      <form id="fichaForm" class="grid" autocomplete="off">
+        <div><label for="fName">Seu nome</label><input id="fName" required maxlength="40" placeholder="Como a família te chama"></div>
+        <div><label for="fAge">Idade</label><input id="fAge" type="number" min="0" max="120" inputmode="numeric"></div>
+        <div class="full"><label for="fBooks">📚 Que tipo de livros você gosta?</label><textarea id="fBooks" maxlength="200" placeholder="Ex.: romance, fantasia, autores favoritos, livros que já tem…"></textarea></div>
+        <div class="full"><label for="fColors">🩴 Cores de Havaianas preferidas</label><input id="fColors" maxlength="120" placeholder="Ex.: preta ou azul-marinho"></div>
+        <div><label for="fSize">👣 Número da Havaianas</label><input id="fSize" maxlength="12" placeholder="Ex.: 37/38"></div>
+        <div class="full"><label for="fSecret">🔒 Crie sua palavra secreta</label><input id="fSecret" type="password" required maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Não conte para ninguém">
+          <div class="hint">Você vai precisar dela para ver quem tirou. Nem o organizador fica sabendo. Maiúsculas e acentos não importam.</div></div>
+        <div class="full"><label for="fSecret2">Repita a palavra secreta</label><input id="fSecret2" type="password" required maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+        <p class="err full" id="fichaErr" aria-live="polite"></p>
+        <div class="full"><button class="btn big" type="submit" id="fichaBtn">Pronto, gerar minha ficha 🎄</button></div>
+      </form>
+      <div id="fichaDone" class="hidden reveal">
+        <p style="font-size:44px;margin:0">✅</p>
+        <h2>Ficha pronta!</h2>
+        <p class="sub">Agora mande para quem está organizando o sorteio. Depois é só esperar o link do sorteio no grupo.</p>
+        <a class="btn big green" id="waFicha" target="_blank" rel="noopener" href="#">Mandar minha ficha no WhatsApp</a>
+        <div class="row mt" style="justify-content:center"><button class="btn secondary small" type="button" id="copyFicha">Copiar ficha</button></div>
+        <p class="secret-note">🔒 Guarde bem sua palavra secreta!</p>
+      </div>
+    </section>
+  </main>
+
+  <main id="fichaIn" class="hidden">
+    <section class="card reveal">
+      <h2 id="fichaInTitle">Ficha recebida 📬</h2>
+      <p class="sub" id="fichaInText"></p>
+      <button class="btn big green" type="button" id="fichaInBtn">Adicionar ao sorteio</button>
+      <p class="hint mt">Se você não é quem organiza o sorteio, pode fechar esta página.</p>
     </section>
   </main>
 
@@ -386,6 +436,59 @@
     return JSON.parse(new TextDecoder().decode(pt));
   }
 
+  // Ficha: cada pessoa gera um par de chaves; a chave privada fica trancada com a palavra dela.
+  const ECDH = { name: "ECDH", namedCurve: "P-256" };
+  async function sharedKey(priv, pubRaw) {
+    const pub = await crypto.subtle.importKey("raw", pubRaw, ECDH, false, []);
+    return crypto.subtle.deriveKey({ name: "ECDH", public: pub }, priv, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function makeKeys(secret) {
+    const kp = await crypto.subtle.generateKey(ECDH, true, ["deriveKey"]);
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+    const priv = new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey));
+    const salt = crypto.getRandomValues(new Uint8Array(12)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await deriveKey(secret, salt), priv));
+    return { pk: b64(pub), ek: b64(salt) + "." + b64(iv) + "." + b64(ct) };
+  }
+  async function sealTo(obj, pk) {
+    const eph = await crypto.subtle.generateKey(ECDH, true, ["deriveKey"]);
+    const ephPub = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sharedKey(eph.privateKey, unb64(pk)), new TextEncoder().encode(JSON.stringify(obj)));
+    return b64(ephPub) + "." + b64(iv) + "." + b64(new Uint8Array(ct));
+  }
+  async function unsealWithKey(box, ek, secret) {
+    const [salt, kiv, kct] = ek.split(".").map(unb64);
+    const privRaw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: kiv }, await deriveKey(secret, salt), kct);
+    const priv = await crypto.subtle.importKey("pkcs8", privRaw, ECDH, false, ["deriveKey"]);
+    const [ephPub, iv, ct] = box.split(".").map(unb64);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await sharedKey(priv, ephPub), ct);
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  const publicInfo = (p) => ({ n: p.n, a: p.a, b: p.b, c: p.c, s: p.s });
+  const baseUrl = () => location.origin + location.pathname;
+  const STORE_KEY = "amigoSecreto.v1";
+  function addFichasToStore(fichas) {
+    let st; try { st = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { st = {}; }
+    st.people = Array.isArray(st.people) ? st.people : [];
+    let added = 0, updated = 0;
+    for (const f of fichas) {
+      const p = { n: f.n, a: f.a || "", b: f.b || "", c: f.c || "", s: f.s || "", pk: f.pk, ek: f.ek };
+      const i = st.people.findIndex((x) => x.n.toLowerCase() === p.n.toLowerCase());
+      if (i >= 0) { st.people[i] = p; updated++; } else { st.people.push(p); added++; }
+    }
+    if (added || updated) { st.draw = null; st.groupLink = null; }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(st)); } catch (e) {}
+    return { added, updated };
+  }
+  function parseFichas(text) {
+    const out = [];
+    for (const m of text.matchAll(/#f=([A-Za-z0-9_-]+)/g)) {
+      try { const f = decode(m[1]); if (f && f.n && f.pk && f.ek) out.push(f); } catch (e) {}
+    }
+    return out;
+  }
+
   // ---------- neve ----------
   (function snow() {
     const c = $("snow"), ctx = c.getContext("2d");
@@ -408,6 +511,38 @@
 
   // ---------- revelação ----------
   const hash = location.hash || "";
+  addEventListener("hashchange", () => location.reload()); // abrir outro link no mesmo navegador recarrega a tela certa
+  if (hash === "#ficha") {
+    $("ficha").classList.remove("hidden");
+    document.title = "Minha ficha · Guaracininguers Secretos";
+    let fichaText = "";
+    $("fichaForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const w = $("fSecret").value, w2 = $("fSecret2").value;
+      if (normSecret(w) !== normSecret(w2)) { $("fichaErr").textContent = "As duas palavras secretas não são iguais."; return; }
+      if (normSecret(w).length < 3) { $("fichaErr").textContent = "Use uma palavra com pelo menos 3 letras."; return; }
+      $("fichaErr").textContent = ""; $("fichaBtn").disabled = true;
+      const f = { n: $("fName").value.trim(), a: $("fAge").value.trim(), b: $("fBooks").value.trim(), c: $("fColors").value.trim(), s: $("fSize").value.trim() };
+      Object.assign(f, await makeKeys(w));
+      fichaText = "🎄 Ficha dos Guaracininguers Secretos: " + f.n + "\n" + baseUrl() + "#f=" + encode(f);
+      $("waFicha").href = "https://wa.me/?text=" + encodeURIComponent(fichaText);
+      $("fichaForm").classList.add("hidden"); $("fichaDone").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    $("copyFicha").addEventListener("click", () => copy(fichaText));
+    return;
+  }
+  if (hash.startsWith("#f=")) {
+    const fs = parseFichas(hash);
+    if (!fs.length) { $("broken").classList.remove("hidden"); return; }
+    $("fichaIn").classList.remove("hidden");
+    $("fichaInText").textContent = "Ficha de " + fs[0].n + ". Se você organiza o sorteio, toque abaixo para adicionar à lista.";
+    $("fichaInBtn").addEventListener("click", () => {
+      const r = addFichasToStore(fs);
+      location.replace(baseUrl() + "#adicionado=" + encodeURIComponent(fs[0].n) + (r.updated ? "&atualizado=1" : ""));
+    });
+    return;
+  }
   if (hash.startsWith("#s=")) {
     let data;
     try { data = decode(hash.slice(3)); } catch (e) { data = null; }
@@ -423,7 +558,7 @@
       $("loginBtn").disabled = true; $("loginErr").textContent = "";
       const entry = data.e.find((x) => x[0] === name);
       try {
-        const t = await unseal(entry[1], secret);
+        const t = entry[2] ? await unsealWithKey(entry[1], entry[2], secret) : await unseal(entry[1], secret);
         $("login").classList.add("hidden");
         showReveal({ g: name, t, d: data.d, l: data.l, m: data.m });
       } catch (err) {
@@ -484,7 +619,7 @@
     $("count").textContent = state.people.length;
     $("emptyPeople").classList.toggle("hidden", state.people.length > 0);
     ul.innerHTML = state.people.map((p, i) => {
-      const meta = [p.a ? p.a + " anos" : "", p.b ? "📚 " + p.b : "", p.c ? "🩴 " + p.c : "", p.s ? "👣 nº " + p.s : "", p.w ? "🔒 palavra secreta ok" : "⚠️ falta a palavra secreta"].filter(Boolean).map(esc).join(" · ");
+      const meta = [p.a ? p.a + " anos" : "", p.b ? "📚 " + p.b : "", p.c ? "🩴 " + p.c : "", p.s ? "👣 nº " + p.s : "", p.pk ? "📝 ficha própria" : p.w ? "🔒 palavra secreta ok" : "⚠️ falta a palavra secreta"].filter(Boolean).map(esc).join(" · ");
       return '<li class="person"><div class="avatar">' + esc(p.n.charAt(0).toUpperCase()) + '</div><div class="info"><div class="name">' + esc(p.n) + '</div><div class="meta">' + (meta || "Sem detalhes") + '</div></div><div class="actions"><button class="icon-btn" data-edit="' + i + '" aria-label="Editar ' + esc(p.n) + '">✏️</button><button class="icon-btn" data-del="' + i + '" aria-label="Remover ' + esc(p.n) + '">🗑️</button></div></li>';
     }).join("");
     $("drawBtn").disabled = state.people.length < 3;
@@ -554,6 +689,9 @@
     e.preventDefault();
     const p = { n: $("pName").value.trim(), a: $("pAge").value.trim(), b: $("pBooks").value.trim(), c: $("pColors").value.trim(), s: $("pSize").value.trim(), w: $("pSecret").value.trim() };
     if (!p.n) return;
+    const prev = editing >= 0 ? state.people[editing] : null;
+    if (!p.w && prev && prev.pk) { p.pk = prev.pk; p.ek = prev.ek; delete p.w; }
+    if (!p.w && !p.pk) { toast("Preencha a palavra secreta"); return; }
     const dup = state.people.findIndex((x, i) => i !== editing && x.n.toLowerCase() === p.n.toLowerCase());
     if (dup >= 0) { toast("Já existe alguém com esse nome"); return; }
     if (editing >= 0) { renameInBlocks(state.people[editing].n, p.n); state.people[editing] = p; editing = -1; } else state.people.push(p);
@@ -563,6 +701,7 @@
 
   function resetForm() {
     $("personForm").reset(); editing = -1;
+    $("pSecret").required = true; $("pSecret").placeholder = "Ex.: panetone";
     $("saveBtn").textContent = "Adicionar participante"; $("cancelEdit").classList.add("hidden");
   }
   $("cancelEdit").addEventListener("click", resetForm);
@@ -577,13 +716,15 @@
     } else if (b.dataset.edit != null) {
       const i = +b.dataset.edit, p = state.people[i]; editing = i;
       $("pName").value = p.n; $("pAge").value = p.a; $("pBooks").value = p.b; $("pColors").value = p.c; $("pSize").value = p.s || ""; $("pSecret").value = p.w || "";
+      $("pSecret").required = !p.pk; $("pSecret").placeholder = p.pk ? "Definida pela própria pessoa (deixe vazio)" : "Ex.: panetone";
+      $("manualBox").open = true;
       $("saveBtn").textContent = "Salvar alterações"; $("cancelEdit").classList.remove("hidden");
       $("personForm").scrollIntoView({ behavior: "smooth", block: "center" }); $("pName").focus();
     }
   });
 
   function linkFor(giver, target) {
-    const { w, ...t } = target;
+    const t = publicInfo(target);
     const payload = { g: giver.n, t, d: state.event.d, l: state.event.l, m: state.event.m };
     return location.origin + location.pathname + "#r=" + encode(payload);
   }
@@ -623,8 +764,8 @@
   async function buildGroupLink(draw) {
     const e = [];
     for (const x of draw) {
-      const { w, ...target } = x.target; // a palavra secreta do sorteado nunca vai no link
-      e.push([x.giver.n, await seal(target, x.giver.w)]);
+      const target = publicInfo(x.target); // só os gostos do sorteado vão no link, nunca palavra ou chaves
+      e.push(x.giver.pk ? [x.giver.n, await sealTo(target, x.giver.pk), x.giver.ek] : [x.giver.n, await seal(target, x.giver.w)]);
     }
     e.sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
     return location.origin + location.pathname + "#s=" + encode({ d: state.event.d, l: state.event.l, m: state.event.m, e });
@@ -633,7 +774,7 @@
   $("drawBtn").addEventListener("click", async () => {
     if (state.people.length < 3) { toast("Cadastre pelo menos 3 pessoas"); return; }
     if (state.draw && !confirm("Fazer um novo sorteio? Os links antigos deixam de valer, e você terá que mandar os novos para todos.")) return;
-    const missing = state.people.filter((p) => !p.w).map((p) => p.n);
+    const missing = state.people.filter((p) => !p.w && !p.pk).map((p) => p.n);
     if (missing.length) { alert("Falta a palavra secreta de: " + missing.join(", ") + ". Edite essas pessoas (✏️) e preencha."); return; }
     const result = drawWithRules(state.people);
     if (!result) { alert("Não deu para sortear com essas restrições. Remova alguma restrição de \"quem não pode se tirar\" e tente de novo."); return; }
@@ -650,6 +791,24 @@
     if (!confirm("Desfazer o sorteio? Os links enviados deixam de corresponder ao sorteio atual.")) return;
     state.draw = null; state.groupLink = null; save(); renderDraw();
   });
+
+  // convite e importação de fichas
+  const inviteUrl = baseUrl() + "#ficha";
+  $("copyInvite").addEventListener("click", () => copy(inviteUrl));
+  $("waInvite").href = "https://wa.me/?text=" + encodeURIComponent("🎄 Guaracininguers Secretos! Preencha sua ficha do amigo secreto (livro ou Havaianas) e crie sua palavra secreta. Depois me mande a ficha por aqui 😉\n" + inviteUrl);
+  $("importBtn").addEventListener("click", () => {
+    const fs = parseFichas($("pasteBox").value);
+    if (!fs.length) { toast("Não achei nenhuma ficha no texto colado"); return; }
+    const r = addFichasToStore(fs);
+    const st = load(); state.people = st.people; state.draw = st.draw; state.groupLink = st.groupLink;
+    $("pasteBox").value = ""; renderPeople(); renderDraw();
+    toast(r.added + " ficha(s) adicionada(s)" + (r.updated ? ", " + r.updated + " atualizada(s)" : "") + " ✅");
+  });
+  if (location.hash.startsWith("#adicionado=")) {
+    const q = new URLSearchParams(location.hash.slice(1));
+    toast("Ficha de " + q.get("adicionado") + (q.get("atualizado") ? " atualizada" : " adicionada") + " ✅");
+    history.replaceState(null, "", baseUrl());
+  }
 
   renderPeople(); renderDraw();
 })();
