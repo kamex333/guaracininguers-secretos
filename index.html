@@ -143,6 +143,13 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; background: #fdeec0; border: 1.5px solid #f0d58a; border-radius: 999px; padding: 6px 6px 6px 12px; font-weight: 700; font-size: 14px; }
   .chip button { border: 0; background: #fff; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-size: 12px; }
   .file-btn input { display: none; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .group-link { background: #fff; border: 2px solid var(--gold); border-radius: 14px; padding: 16px; margin-top: 14px; }
+  .group-link .t { font-weight: 800; font-size: 17px; margin-bottom: 4px; }
+  details.per-person { margin-top: 16px; }
+  details.per-person summary { cursor: pointer; font-weight: 800; color: var(--green); }
+  .login { text-align: left; display: grid; gap: 12px; margin-top: 8px; }
+  .err { color: var(--red); font-weight: 700; min-height: 1.5em; margin: 0; }
   footer { text-align: center; color: #ffd9cf; font-size: 13px; margin-top: 24px; }
   @media (prefers-reduced-motion: reduce) { .gift, .lights span { animation: none; } }
 </style>
@@ -202,6 +209,11 @@
           <label for="pSize">👣 Número da Havaianas</label>
           <input id="pSize" maxlength="12" placeholder="Ex.: 37/38">
         </div>
+        <div class="full">
+          <label for="pSecret">🔒 Palavra secreta da pessoa</label>
+          <input id="pSecret" required maxlength="40" placeholder="Ex.: panetone" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <div class="hint">Peça para cada pessoa escolher uma palavra só dela. É com ela que a pessoa vai abrir o resultado no link do grupo. Maiúsculas e acentos não importam.</div>
+        </div>
         <div class="full row">
           <button class="btn green" type="submit" id="saveBtn">Adicionar participante</button>
           <button class="btn secondary hidden" type="button" id="cancelEdit">Cancelar edição</button>
@@ -227,17 +239,28 @@
       <p class="sub">Ninguém tira a si mesmo. Você não vai ver quem tirou quem, só os links de cada pessoa.</p>
       <button class="btn big" id="drawBtn">🎅 Fazer o sorteio</button>
       <div id="results" class="hidden mt">
-        <div class="notice">Sorteio feito! Mande para cada pessoa <b>o link dela</b>, de preferência no privado. Se mudar algum participante, faça o sorteio de novo e mande os links novos.</div>
-        <ul class="links" id="links"></ul>
+        <div class="notice">Sorteio feito! Mande <b>o link do grupo</b> no WhatsApp da família. Cada pessoa escolhe o próprio nome e digita a palavra secreta dela. Se mudar algum participante, faça o sorteio de novo e mande o link novo.</div>
+        <div class="group-link">
+          <div class="t">🔗 Link único para o grupo</div>
+          <p class="sub" style="margin-bottom:10px">Um link só para todo mundo. Ninguém consegue ver o resultado de outra pessoa sem a palavra secreta dela.</p>
+          <div class="row">
+            <button class="btn secondary small" id="copyGroup">Copiar link do grupo</button>
+            <a class="btn green small" id="waGroup" target="_blank" rel="noopener" href="#">Mandar no WhatsApp</a>
+          </div>
+        </div>
+        <details class="per-person">
+          <summary>Ou mande um link individual por pessoa</summary>
+          <ul class="links" id="links"></ul>
+          <div class="row mt"><button class="btn secondary small" id="copyAll">Copiar todos (nome + link)</button></div>
+        </details>
         <div class="row mt">
-          <button class="btn secondary small" id="copyAll">Copiar todos (nome + link)</button>
           <button class="btn secondary small" id="resetDraw">Desfazer sorteio</button>
         </div>
       </div>
     </section>
     <section class="card green">
       <h2><span class="num">4</span>Backup</h2>
-      <p class="sub">Os dados ficam salvos só neste navegador. Baixe um backup depois do sorteio para poder reenviar os links de outro aparelho ou se o navegador for limpo.</p>
+      <p class="sub">Os dados ficam salvos só neste navegador. Baixe um backup depois do sorteio para poder reenviar o link de outro aparelho ou se o navegador for limpo.</p>
       <div class="row">
         <button class="btn green small" type="button" id="backupBtn">⬇️ Baixar backup</button>
         <label class="btn secondary small file-btn">⬆️ Restaurar backup<input type="file" id="restoreInput" accept=".json,application/json"></label>
@@ -262,6 +285,25 @@
         <div class="facts" id="facts"></div>
         <p class="secret-note">🤫 Shhh! Não conte para ninguém.</p>
       </div>
+    </section>
+  </main>
+
+  <main id="login" class="hidden">
+    <section class="card reveal">
+      <h2>Quem é você? 🎅</h2>
+      <p class="sub">Escolha seu nome e digite a sua palavra secreta para ver quem você tirou.</p>
+      <form class="login" id="loginForm" autocomplete="off">
+        <div>
+          <label for="loginName">Seu nome</label>
+          <select id="loginName" required></select>
+        </div>
+        <div>
+          <label for="loginSecret">Sua palavra secreta</label>
+          <input id="loginSecret" type="password" required autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="A palavra que você combinou">
+        </div>
+        <p class="err" id="loginErr" aria-live="polite"></p>
+        <button class="btn big" type="submit" id="loginBtn">🎁 Ver meu amigo secreto</button>
+      </form>
     </section>
   </main>
 
@@ -325,6 +367,25 @@
     return arr;
   }
 
+  // ---------- criptografia (link do grupo) ----------
+  const normSecret = (w) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const b64 = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const unb64 = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+  async function deriveKey(secret, salt) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(normSecret(secret)), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 150000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function seal(obj, secret) {
+    const salt = crypto.getRandomValues(new Uint8Array(12)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await deriveKey(secret, salt), new TextEncoder().encode(JSON.stringify(obj)));
+    return b64(salt) + "." + b64(iv) + "." + b64(new Uint8Array(ct));
+  }
+  async function unseal(box, secret) {
+    const [salt, iv, ct] = box.split(".").map(unb64);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await deriveKey(secret, salt), ct);
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
   // ---------- neve ----------
   (function snow() {
     const c = $("snow"), ctx = c.getContext("2d");
@@ -347,10 +408,39 @@
 
   // ---------- revelação ----------
   const hash = location.hash || "";
+  if (hash.startsWith("#s=")) {
+    let data;
+    try { data = decode(hash.slice(3)); } catch (e) { data = null; }
+    if (!data || !Array.isArray(data.e)) { $("broken").classList.remove("hidden"); return; }
+    $("login").classList.remove("hidden");
+    document.title = "Guaracininguers Secretos 🎁";
+    const names = data.e.map((x) => x[0]).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    $("loginName").innerHTML = '<option value="">Escolha seu nome…</option>' + names.map((n) => "<option>" + esc(n) + "</option>").join("");
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("loginName").value, secret = $("loginSecret").value;
+      if (!name || !secret.trim()) { $("loginErr").textContent = "Escolha seu nome e digite a palavra."; return; }
+      $("loginBtn").disabled = true; $("loginErr").textContent = "";
+      const entry = data.e.find((x) => x[0] === name);
+      try {
+        const t = await unseal(entry[1], secret);
+        $("login").classList.add("hidden");
+        showReveal({ g: name, t, d: data.d, l: data.l, m: data.m });
+      } catch (err) {
+        $("loginErr").textContent = "Palavra secreta errada. Tente de novo 🙈";
+        $("loginBtn").disabled = false;
+      }
+    });
+    return;
+  }
   if (hash.startsWith("#r=")) {
     let data;
     try { data = decode(hash.slice(3)); } catch (e) { data = null; }
     if (!data || !data.t) { $("broken").classList.remove("hidden"); return; }
+    showReveal(data);
+    return;
+  }
+  function showReveal(data) {
     $("reveal").classList.remove("hidden");
     document.title = "Seu amigo secreto 🎁";
     $("hello").textContent = data.g ? "Olá, " + data.g + "! 🎄" : "Olá! 🎄";
@@ -371,7 +461,6 @@
       setTimeout(() => { $("gift").classList.add("hidden"); $("resultBox").classList.remove("hidden"); }, 650);
     };
     $("gift").addEventListener("click", open, { once: true });
-    return;
   }
 
   // ---------- admin ----------
@@ -395,7 +484,7 @@
     $("count").textContent = state.people.length;
     $("emptyPeople").classList.toggle("hidden", state.people.length > 0);
     ul.innerHTML = state.people.map((p, i) => {
-      const meta = [p.a ? p.a + " anos" : "", p.b ? "📚 " + p.b : "", p.c ? "🩴 " + p.c : "", p.s ? "👣 nº " + p.s : ""].filter(Boolean).map(esc).join(" · ");
+      const meta = [p.a ? p.a + " anos" : "", p.b ? "📚 " + p.b : "", p.c ? "🩴 " + p.c : "", p.s ? "👣 nº " + p.s : "", p.w ? "🔒 palavra secreta ok" : "⚠️ falta a palavra secreta"].filter(Boolean).map(esc).join(" · ");
       return '<li class="person"><div class="avatar">' + esc(p.n.charAt(0).toUpperCase()) + '</div><div class="info"><div class="name">' + esc(p.n) + '</div><div class="meta">' + (meta || "Sem detalhes") + '</div></div><div class="actions"><button class="icon-btn" data-edit="' + i + '" aria-label="Editar ' + esc(p.n) + '">✏️</button><button class="icon-btn" data-del="' + i + '" aria-label="Remover ' + esc(p.n) + '">🗑️</button></div></li>';
     }).join("");
     $("drawBtn").disabled = state.people.length < 3;
@@ -451,7 +540,7 @@
       if (data.app !== "guaracininguers-secretos" || !st || !Array.isArray(st.people)) throw new Error("bad");
       if (!confirm("Restaurar esse backup? O que está na tela agora será substituído.")) return;
       state.event = Object.assign({ d: "", l: "", m: "" }, st.event);
-      state.people = st.people; state.blocks = Array.isArray(st.blocks) ? st.blocks : []; state.draw = st.draw || null;
+      state.people = st.people; state.blocks = Array.isArray(st.blocks) ? st.blocks : []; state.draw = st.draw || null; state.groupLink = st.groupLink || null;
       ["evDate", "evPlace", "evNote"].forEach((id, i) => { $(id).value = state.event[["d", "l", "m"][i]] || ""; });
       resetForm(); save(); renderPeople(); renderDraw(); toast("Backup restaurado ✅");
     } catch (err) { toast("Esse arquivo não é um backup válido"); }
@@ -463,7 +552,7 @@
 
   $("personForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    const p = { n: $("pName").value.trim(), a: $("pAge").value.trim(), b: $("pBooks").value.trim(), c: $("pColors").value.trim(), s: $("pSize").value.trim() };
+    const p = { n: $("pName").value.trim(), a: $("pAge").value.trim(), b: $("pBooks").value.trim(), c: $("pColors").value.trim(), s: $("pSize").value.trim(), w: $("pSecret").value.trim() };
     if (!p.n) return;
     const dup = state.people.findIndex((x, i) => i !== editing && x.n.toLowerCase() === p.n.toLowerCase());
     if (dup >= 0) { toast("Já existe alguém com esse nome"); return; }
@@ -487,14 +576,15 @@
       invalidateDraw(); save(); renderPeople();
     } else if (b.dataset.edit != null) {
       const i = +b.dataset.edit, p = state.people[i]; editing = i;
-      $("pName").value = p.n; $("pAge").value = p.a; $("pBooks").value = p.b; $("pColors").value = p.c; $("pSize").value = p.s || "";
+      $("pName").value = p.n; $("pAge").value = p.a; $("pBooks").value = p.b; $("pColors").value = p.c; $("pSize").value = p.s || ""; $("pSecret").value = p.w || "";
       $("saveBtn").textContent = "Salvar alterações"; $("cancelEdit").classList.remove("hidden");
       $("personForm").scrollIntoView({ behavior: "smooth", block: "center" }); $("pName").focus();
     }
   });
 
   function linkFor(giver, target) {
-    const payload = { g: giver.n, t: target, d: state.event.d, l: state.event.l, m: state.event.m };
+    const { w, ...t } = target;
+    const payload = { g: giver.n, t, d: state.event.d, l: state.event.l, m: state.event.m };
     return location.origin + location.pathname + "#r=" + encode(payload);
   }
 
@@ -510,6 +600,9 @@
       return '<li><span class="who">🎁 ' + esc(it.name) + '</span><span class="row"><button class="btn secondary small" data-copy="' + i + '">Copiar link</button><a class="btn green small" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(msg) + '">WhatsApp</a></span></li>';
     }).join("");
     $("links").onclick = (e) => { const b = e.target.closest("[data-copy]"); if (b) copy(items[+b.dataset.copy].url); };
+    const gl = state.groupLink;
+    $("copyGroup").onclick = () => (gl ? copy(gl) : toast("Faça o sorteio de novo para gerar o link do grupo"));
+    $("waGroup").href = gl ? "https://wa.me/?text=" + encodeURIComponent("🎄 Chegou o sorteio dos Guaracininguers Secretos! Abra o link, escolha seu nome e digite sua palavra secreta para ver quem você tirou 🤫🎁\n" + gl) : "#";
     $("copyAll").onclick = () => copy(items.map((it) => it.name + ": " + it.url).join("\n\n"));
   }
 
@@ -527,12 +620,27 @@
     return null;
   }
 
-  $("drawBtn").addEventListener("click", () => {
+  async function buildGroupLink(draw) {
+    const e = [];
+    for (const x of draw) {
+      const { w, ...target } = x.target; // a palavra secreta do sorteado nunca vai no link
+      e.push([x.giver.n, await seal(target, x.giver.w)]);
+    }
+    e.sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+    return location.origin + location.pathname + "#s=" + encode({ d: state.event.d, l: state.event.l, m: state.event.m, e });
+  }
+
+  $("drawBtn").addEventListener("click", async () => {
     if (state.people.length < 3) { toast("Cadastre pelo menos 3 pessoas"); return; }
     if (state.draw && !confirm("Fazer um novo sorteio? Os links antigos deixam de valer, e você terá que mandar os novos para todos.")) return;
+    const missing = state.people.filter((p) => !p.w).map((p) => p.n);
+    if (missing.length) { alert("Falta a palavra secreta de: " + missing.join(", ") + ". Edite essas pessoas (✏️) e preencha."); return; }
     const result = drawWithRules(state.people);
     if (!result) { alert("Não deu para sortear com essas restrições. Remova alguma restrição de \"quem não pode se tirar\" e tente de novo."); return; }
-    state.draw = result;
+    state.draw = result; state.groupLink = null;
+    $("drawBtn").disabled = true;
+    try { state.groupLink = await buildGroupLink(result); } catch (e) { state.draw = null; toast("Erro ao gerar o link. Tente de novo."); }
+    $("drawBtn").disabled = false;
     save(); renderDraw();
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
     toast("Sorteio feito! 🎉");
@@ -540,7 +648,7 @@
 
   $("resetDraw").addEventListener("click", () => {
     if (!confirm("Desfazer o sorteio? Os links enviados deixam de corresponder ao sorteio atual.")) return;
-    state.draw = null; save(); renderDraw();
+    state.draw = null; state.groupLink = null; save(); renderDraw();
   });
 
   renderPeople(); renderDraw();
